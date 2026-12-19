@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { currentSessionId, openAgentTeamMember } from '../lib/client/session-navigation.js'
 import { toolResultFailed, teamCardsForTurn } from '../lib/client/agent-teams-card-definition.js'
 
@@ -43,4 +46,57 @@ test('turn tail keeps each team summary on its create turn and supports multiple
   assert.deepEqual(teamCardsForTurn(nodes.values(), 1), [first, second])
   assert.deepEqual(teamCardsForTurn(nodes.values(), 2), [later])
   assert.deepEqual(teamCardsForTurn(nodes.values(), 3), [])
+})
+
+// In isolated clients the factory's document is not the renderer's document.
+// Load the shipped bundle so a regression in the CSS build also fails this test.
+function loadClient(modules) {
+  let entry
+  const tags = new Set()
+  const disposers = []
+  const noop = () => {}
+  const document = {
+    createElement: () => ({ dataset: {}, remove() { tags.delete(this) } }),
+    head: { appendChild: tag => tags.add(tag) },
+  }
+  const window = { document, __ModuleLoader__: { load(row) { entry = row } } }
+  const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(bundle, /dsh-css:(?:\/|[A-Za-z]:)/, 'CSS virtual IDs must be package-relative')
+  runInNewContext(bundle, { window, document })
+  const require = createRequire(import.meta.url)
+  const client = entry.factory(id => id === '@deepseek-ai/dsh-client-ui-primitives' ? {} : require(id))
+  const ctx = {
+    get: key => key === 'modules' ? modules : undefined,
+    effect: setup => disposers.push(setup()),
+    locale: { register: () => noop, bind: () => key => key },
+    inject: (_, setup) => setup(ctx),
+    slots: { inject: (_, setup) => setup(), register: () => noop },
+    sidebarRight: {},
+    sidebarRightTabs: { register: () => noop },
+    sessions: { list: () => [] },
+    layout: {},
+    modelDirectories: {},
+    uiConversation: { events: { register: noop } },
+  }
+  client.apply(ctx)
+  return { entry, tags, dispose() { for (const dispose of disposers) dispose() } }
+}
+
+test('Harness 0.3 renders every CSS module from metadata without touching the isolated document', () => {
+  const { entry, tags, dispose } = loadClient({ activeRecords() {} })
+  const sheets = entry.meta().stylesheets
+  const files = readdirSync(new URL('../src/client/', import.meta.url)).filter(name => name.endsWith('.module.css'))
+  assert.deepEqual(Object.keys(sheets).sort(), files.map(name => 'src/client/' + name).sort())
+  assert.match(sheets['src/client/AgentTeamsCard.module.css'].text(), /_root\{/)
+  assert.equal(tags.size, 0, 'factory must not inject styles into its own realm')
+  dispose()
+})
+
+test('legacy clients install one copy per stylesheet and dispose them with the plugin', () => {
+  const { entry, tags, dispose } = loadClient(undefined)
+  const sheets = entry.meta().stylesheets
+  assert.equal(tags.size, Object.keys(sheets).length)
+  for (const tag of tags) assert.equal(tag.textContent, sheets[tag.dataset.pluginCss].text())
+  dispose()
+  assert.equal(tags.size, 0)
 })

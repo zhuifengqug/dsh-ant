@@ -313,10 +313,12 @@ test('doctor detects peer-only drift and a mismatched installed plugin', t => {
 })
 
 test('released target enters the download matrix and replaces the old source prediction', () => {
-  assert.equal(policy.recommendedHost, '0.2.2-rc.5')
+  assert.equal(policy.recommendedHost, '0.3.0-rc.4')
   assert.ok(validatePolicy(policy).includes('0.2.1-rc.3'))
   assert.ok(validatePolicy(policy).includes('0.2.2-rc.5'))
-  assert.deepEqual(policy.supportedHosts.filter(host => host.track === 'recommended').map(host => host.version), ['0.2.2-rc.5'])
+  assert.ok(validatePolicy(policy).includes('0.3.0-rc.4'))
+  assert.deepEqual(policy.supportedHosts.filter(host => host.track === 'recommended').map(host => host.version), ['0.3.0-rc.4'])
+  assert.equal(policy.supportedHosts.find(host => host.version === '0.2.2-rc.5').track, 'preview')
   assert.ok(validatePolicy(policy).includes('0.2.1-rc.2'))
   assert.ok(validatePolicy(policy).includes('0.2.1-rc.1'))
   assert.ok(validatePolicy(policy).includes('0.2.0-rc.2'))

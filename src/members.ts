@@ -20,7 +20,7 @@ import { createUserMessage, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { agentTeamsSource, observedSessionFormatVersion, outputLimitTurn, type SessionFormatBearer, guardSubagentCreation, startMember, usesManagedActivations, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, startMemberWithLenientFilter, steerMemberPrompt, findOwnSessionEvent } from './harness-compat.ts'
+import { agentTeamsSource, observedSessionFormatVersion, outputLimitTurn, type SessionFormatBearer, guardSubagentCreation, startMember, supportsContinuableMembers, usesManagedActivations, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, startMemberWithLenientFilter, steerMemberPrompt, findOwnSessionEvent } from './harness-compat.ts'
 import { markMailboxDelivered, appendMailbox, CAPTAIN_KEY, createMessage, readRetiredMemberIds, readTeamSync, readTeam, releaseMailboxDelivery, withTeamLock, writeTeam } from './state.ts'
 import { mailboxPrompt } from './mailbox.ts'
 import { nearestLiveLead } from './lineage.ts'
@@ -715,10 +715,27 @@ export function installMemberSelectionRuntime(
       if (team?.captainSessionId !== parentSessionId) return cleanupAdmission
       const durableMember = team.members.find(member => member.name === memberName)
       selection = selectionFromMember(durableMember)
-      if (selection !== undefined && (descriptor.agentProvider !== durableMember?.provider || descriptor.agentModel !== durableMember?.model)) {
-        throw new Error(
-          `agent-teams: saved model route for member "${memberName}" does not match its subagent descriptor`,
-        )
+      if (selection !== undefined) {
+        const descriptorHasRoute = descriptor.agentProvider !== undefined || descriptor.agentModel !== undefined
+        if (descriptorHasRoute) {
+          if (descriptor.agentProvider !== durableMember?.provider || descriptor.agentModel !== durableMember?.model) {
+            cleanupAdmission()
+            throw new Error(
+              `agent-teams: saved model route for member "${memberName}" does not match its subagent descriptor`,
+            )
+          }
+        } else {
+          // Harness 0.2.3+ records identity-only subagent descriptors and stores
+          // the initial route in the child's own earliest `model/selection` event.
+          const initialSelection = ownInitialModelSelection(child)
+          if (initialSelection !== undefined
+            && (initialSelection.provider !== durableMember?.provider || initialSelection.model !== durableMember?.model)) {
+            cleanupAdmission()
+            throw new Error(
+              `agent-teams: saved model route for member "${memberName}" does not match its recorded initial model selection`,
+            )
+          }
+        }
       }
     }
 
@@ -1013,7 +1030,7 @@ export async function spawnMember(
       + 'check that the subagent provider row (e.g. subagent-spawn) is mounted in the composition',
     )
   }
-  if (provider.prepareContinuable === undefined) {
+  if (!supportsContinuableMembers(provider)) {
     throw new Error(`agent-teams: provider "${config.provider}" does not support continuable members`)
   }
   const legacyCapabilities = provider.capabilities as unknown as { persona?: boolean; toolFilter?: boolean }
@@ -1158,6 +1175,21 @@ function ownSubagentDescriptor(agent: Agent) {
   // scan at newly appended events, and retain the first descriptor once seen.
   if (typeof session.seq === 'number') subagentDescriptorScan.set(session, { through: session.seq, event })
   return event === undefined ? undefined : foldSubagentDescriptor([event])
+}
+
+/** Harness 0.2.3+ stores a continuable child's initial model route in its own `model/selection` event. */
+function ownInitialModelSelection(agent: Agent): { readonly provider?: string; readonly model?: string } | undefined {
+  const event = findOwnSessionEvent(
+    agent.session,
+    entry => (entry as { readonly type?: string }).type === 'model/selection',
+    { order: 'oldest' },
+  )
+  const data = (event as { readonly data?: unknown } | undefined)?.data
+  if (typeof data !== 'object' || data === null) return undefined
+  const record = data as Record<string, unknown>
+  const provider = typeof record['provider'] === 'string' ? record['provider'] : undefined
+  const model = typeof record['model'] === 'string' ? record['model'] : undefined
+  return provider === undefined && model === undefined ? undefined : { provider, model }
 }
 
 /** Bound all descendant creation, including renamed tools and code-runtime calls. */

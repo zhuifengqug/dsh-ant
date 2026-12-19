@@ -143,6 +143,12 @@ interface CreationBoundary {
     result: Promise<unknown>
   }>
 }
+/** Harness 0.3 moved child preparation into the manager. Older providers supply the hook. */
+export function supportsContinuableMembers(provider: object): boolean {
+  if ('continuable' in provider) return provider.continuable === true
+  return 'prepareContinuable' in provider && typeof provider.prepareContinuable === 'function'
+}
+
 export function usesManagedActivations(runtime: Context['subagents']): boolean {
   return typeof (runtime as unknown as CreationBoundary).startActivation === 'function'
 }
@@ -626,7 +632,7 @@ export function memberToolFilter(maxDepth: number | undefined, knownTools: Reado
  */
 function unknownToolNames(error: unknown): string[] {
   const message = error instanceof Error ? error.message : String(error)
-  if (!message.includes('unknown global tool')) return []
+  if (!message.includes('unknown global tool') && !message.includes('unknown inherited tool')) return []
   return [...message.matchAll(/"([^"]+)"/g)].map(match => match[1] as string)
 }
 

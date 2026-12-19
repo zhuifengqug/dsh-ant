@@ -50,12 +50,34 @@ function HiddenAgentTeamsCommand(): null {
   return null
 }
 
+// Bound once by the client bundle. Harness 0.2.3-alpha.1+ installs these descriptors
+// into the presentation document and owns their disposal and replacement.
+declare const __agentTeamsStylesheets: Record<string, { text(): string }>
+
+function installLegacyStyles(ctx: ClientContext): void {
+  if (typeof document === 'undefined' || typeof __agentTeamsStylesheets === 'undefined') return
+  const modules = ctx.get('modules' as never) as { activeRecords?: unknown } | undefined
+  if (typeof modules?.activeRecords === 'function') return
+  ctx.effect(() => {
+    const tags = Object.entries(__agentTeamsStylesheets).map(([path, sheet]) => {
+      const tag = document.createElement('style')
+      tag.dataset.plugin = '@zhuifengqug/dsh-ant'
+      tag.dataset.pluginCss = path
+      tag.textContent = sheet.text()
+      document.head.appendChild(tag)
+      return tag
+    })
+    return () => { for (const tag of tags) tag.remove() }
+  }, 'agent-teams: legacy client styles')
+}
+
 /**
  * Register the activity monitor in the shell's additive overlay and the
  * in-conversation team card. The card's activity button re-opens a folded
  * monitor via a window event — the recovery path for an old session.
  */
 export function apply(ctx: ClientContext): void {
+  installLegacyStyles(ctx)
   const bridge = createWorkspaceBridge()
   const state = createWorkspaceState()
   ctx.effect(

@@ -70,7 +70,7 @@ npx pnpm run verify
 
 ## 兼容性
 
-宿主最低版本由 [`compatibility.json`](./compatibility.json) 里最旧的兼容项派生，推荐宿主是 `0.2.2-rc.5`；`0.2.2-rc.2` / `0.2.2-rc.1` / `0.2.1-rc.3` 属 preview 通道，其中 rc.2 与 rc.1 的宿主矩阵证据见 [docs/harness-0.2.2-rc.2](./docs/harness-0.2.2-rc.2/README.md)。开发基线仍是 `0.2.1-rc.2`：子代理树的 `rootOf` / `prompt` / `startActivation` / `manager.resident` / `deliverToMember` 契约在 rc.5 上未变，rc.5 新增的 `session.snapshotEvents` 已用于 `findOwnSessionEvent` 的 256 条分批读取。
+宿主最低版本由 [`compatibility.json`](./compatibility.json) 里最旧的兼容项派生，推荐宿主是 `0.3.0-rc.4`；`0.2.2-rc.5` / `0.2.2-rc.2` / `0.2.2-rc.1` / `0.2.1-rc.3` 属 preview 通道，其中 rc.2 与 rc.1 的宿主矩阵证据见 [docs/harness-0.2.2-rc.2](./docs/harness-0.2.2-rc.2/README.md)。开发基线仍是 `0.2.1-rc.2`：子代理树的 `rootOf` / `prompt` / `startActivation` / `manager.resident` / `deliverToMember` 契约在 rc.5 上未变，rc.5 新增的 `session.snapshotEvents` 已用于 `findOwnSessionEvent` 的 256 条分批读取。0.3.0-rc.4 适配：provider 能力改由 `continuable` / `supportsContinuableMembers` 探测，协调工具注册同时声明 `host: 'independent'`，客户端样式改由 `meta().stylesheets` 交给宿主渲染并在旧宿主上回退注入，Web 路由声明 `auth: 'required'` 并接受宿主传入的已认证 peer。
 
 ## 许可
 
