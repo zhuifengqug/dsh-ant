@@ -20,7 +20,7 @@ DeepSeek Harness 的多智能体团队插件。一句话把当前会话变成队
 从 npm 安装（桌面端「插件 → 添加插件」里填版本号即可）：
 
 ```powershell
-dsh plugin --profile desktop add @zhuifengqug/dsh-ant@0.2.1
+dsh plugin --profile desktop add @zhuifengqug/dsh-ant@0.2.2
 ```
 
 本地开发目录安装（`link:` 指向本仓库）：
